@@ -99,6 +99,16 @@ class NeuralNetworkModel:
 
         self.feature_names = list(X.columns)
 
+        # Guard: replace inf/NaN with 0 before training
+        X = X.replace([np.inf, -np.inf], np.nan).fillna(0)
+        X = X.clip(lower=-1e15, upper=1e15)
+        y = y.replace([np.inf, -np.inf], np.nan).fillna(0)
+
+        # Align X and y
+        common_idx = X.index.intersection(y.index)
+        X = X.loc[common_idx]
+        y = y.loc[common_idx]
+
         # Map targets: -1→0, 0→1, 1→2 (for sparse_categorical_crossentropy)
         y_mapped = y.map({-1: 0, 0: 1, 1: 2}).values
 
