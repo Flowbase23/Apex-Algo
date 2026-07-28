@@ -99,6 +99,13 @@ def main():
     X = featured[cols]
     y = featured["target"]
 
+    # Safety: ensure no NaN/inf in training data (defense in depth)
+    import numpy as np
+    X = X.replace([np.inf, -np.inf], np.nan).dropna()
+    common_idx = X.index.intersection(y.dropna().index)
+    X = X.loc[common_idx]
+    y = y.loc[common_idx]
+
     # Time-series split: first 80% train, last 20% test
     split = int(len(X) * 0.80)
     X_train, X_test = X.iloc[:split], X.iloc[split:]

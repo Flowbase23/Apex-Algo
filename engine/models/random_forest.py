@@ -65,6 +65,19 @@ class RandomForestModel:
             dict with training metrics (accuracy, classification report)
         """
         self.feature_names = list(X.columns)
+
+        # Guard: replace inf/NaN with 0 before training
+        # (defense in depth — processor.py also sanitizes, but user code
+        #  might call train() with raw features directly)
+        X = X.replace([np.inf, -np.inf], np.nan).fillna(0)
+        X = X.clip(lower=-1e15, upper=1e15)
+        y = y.replace([np.inf, -np.inf], np.nan).fillna(0)
+
+        # Align X and y (both must have the same index)
+        common_idx = X.index.intersection(y.index)
+        X = X.loc[common_idx]
+        y = y.loc[common_idx]
+
         self.model = self.build_model()
 
         if validate and len(X) > 100:

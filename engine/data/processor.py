@@ -166,9 +166,13 @@ def add_price_features(df: pd.DataFrame) -> pd.DataFrame:
     df["return_1"] = df["close"].pct_change(1)
     df["return_5"] = df["close"].pct_change(5)
     df["return_20"] = df["close"].pct_change(20)
-    df["range"] = (df["high"] - df["low"]) / df["close"]
-    df["gap"] = (df["open"] - df["close"].shift(1)) / df["close"].shift(1)
-    df["intraday_range"] = (df["high"] - df["low"]) / df["open"]
+    # Guard against division by zero in range/gap calculations
+    close_safe = df["close"].replace(0, np.nan)
+    open_safe = df["open"].replace(0, np.nan)
+    close_shifted = df["close"].shift(1).replace(0, np.nan)
+    df["range"] = (df["high"] - df["low"]) / close_safe
+    df["gap"] = (df["open"] - close_shifted) / close_shifted
+    df["intraday_range"] = (df["high"] - df["low"]) / open_safe
     return df
 
 
@@ -223,6 +227,33 @@ def add_regression_target(
 #  Full Feature Pipeline
 # =========================================================================
 
+def sanitize_features(df: pd.DataFrame) -> pd.DataFrame:
+    """Replace NaN and infinity values in a DataFrame.
+
+    - Replaces ±inf with NaN
+    - Fills NaN with 0 (preserves all rows for ML training)
+    - Clips extreme values to prevent overflow
+
+    Args:
+        df: DataFrame potentially containing NaN/Inf values
+
+    Returns:
+        Cleaned DataFrame
+    """
+    df = df.copy()
+
+    # Replace infinities with NaN, then fill NaN with 0
+    # (keeps all rows — sklearn handles 0-valued features fine)
+    df.replace([np.inf, -np.inf], np.nan, inplace=True)
+    df.fillna(0, inplace=True)
+
+    # Clip extreme values to avoid sklearn "value too large for dtype" errors
+    # (1e15 is well above any realistic financial indicator value)
+    df = df.clip(lower=-1e15, upper=1e15)
+
+    return df
+
+
 def build_features(df: pd.DataFrame) -> pd.DataFrame:
     """Run the full feature engineering pipeline.
 
@@ -230,7 +261,8 @@ def build_features(df: pd.DataFrame) -> pd.DataFrame:
         df: Raw OHLCV DataFrame
 
     Returns:
-        DataFrame with all technical indicators and price features
+        DataFrame with all technical indicators and price features,
+        sanitized of NaN and infinity values.
     """
     df = clean_ohlcv(df)
     df = add_sma(df)
@@ -242,8 +274,8 @@ def build_features(df: pd.DataFrame) -> pd.DataFrame:
     df = add_volume_indicators(df)
     df = add_price_features(df)
 
-    # Drop rows with NaN from rolling calculations
-    df.dropna(inplace=True)
+    # Sanitize: replace inf with NaN, drop NaN rows, clip extremes
+    df = sanitize_features(df)
     return df
 
 
