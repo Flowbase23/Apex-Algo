@@ -12,6 +12,16 @@ umask 002
 mkdir -p .run
 
 bun run build
+
+# Load .env so DATABASE_URL (and any other vars) survive setsid/nohup.
+# setsid starts a new session which strips the parent environment; explicitly
+# exporting here ensures they're baked into the nohup'd process.
+if [ -f .env ]; then
+  set -a
+  source .env
+  set +a
+fi
+
 setsid nohup bun run start > .run/server.log 2>&1 < /dev/null &
 
 # Wait for the new server to actually answer before reporting success, so a
